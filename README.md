@@ -15,7 +15,7 @@ A large-text, high-contrast, voice-assisted character builder for **Warhammer Fa
 
 ## Using it
 
-Open the page (or `index.html`) in any modern browser, such as Chrome or Firefox on Android.
+Open the page (or https://vatacs.github.io/wfrp4e-accessible-builder/) in any modern browser, such as Chrome or Firefox on Android.
 
 **Android tip:** if you downloaded the file, open it from your Files app with a browser, not from a mail or chat preview.
 
