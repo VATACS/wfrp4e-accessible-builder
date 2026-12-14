@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WFRP 4e Talking Character Builder</title>
+<style>
+:root{--bg:#000;--fg:#fff;--ac:#ffe600;--box:#141414;--scale:1.25}
+:root[data-theme="white"]{--ac:#fff}
+:root[data-theme="light"]{--bg:#fff;--fg:#000;--ac:#002b80;--box:#f1f1f1}
+html{font-size:calc(18px * var(--scale))}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.4 Arial,sans-serif;padding:0 10px 11rem;overflow-wrap:anywhere}
+h1{font-size:1.2rem;color:var(--ac)} .by{font-size:1rem;margin:0 0 .5em;opacity:.9} h2{font-size:1.25rem;color:var(--ac);margin:.4em 0}
+button,select,input,textarea{font:bold 1rem Arial,sans-serif;background:var(--bg);color:var(--fg);border:3px solid var(--ac);border-radius:10px;padding:.55em;min-height:3rem;max-width:100%}
+select,input,textarea{width:100%;margin:.2em 0 .6em}
+button{margin:.2em .2em .2em 0}
+button.on,button.go{background:var(--ac);color:var(--bg)}
+:focus-visible{outline:5px dashed var(--fg);outline-offset:2px}
+.box{background:var(--box);border:2px solid var(--ac);border-radius:12px;padding:.6em;margin:.6em 0}
+.big{font-size:1.7rem;font-weight:bold;color:var(--ac)}
+label{display:block;font-weight:bold}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--box);border-top:4px solid var(--ac);padding:6px 10px;max-height:40vh;overflow:auto}
+#last{font-weight:bold;font-size:1.1rem}
+</style>
+</head>
+<body>
+<h1>WFRP 4e Talking Builder</h1>
+<p class="by">Property of V.A.T.A.C.S.</p>
+<nav id="nav" aria-label="Steps"></nav>
+<main id="main"></main>
+<div id="bar">
+  <div id="last">Ready.</div>
+  <div id="live" aria-live="polite"></div>
+  <button data-a="repeat">Repeat</button><button data-a="stop">Stop voice</button><button data-a="undo">Undo</button>
+</div>
+<script>
+const KEYS=["WS","BS","S","T","I","Ag","Dex","Int","WP","Fel"];
+const NAMES={WS:"Weapon Skill",BS:"Ballistic Skill",S:"Strength",T:"Toughness",I:"Initiative",Ag:"Agility",Dex:"Dexterity",Int:"Intelligence",WP:"Willpower",Fel:"Fellowship"};
+const sp=(m,f,r,x,b)=>({move:m,fate:f,res:r,extra:x,base:Object.fromEntries(KEYS.map((k,i)=>[k,b[i]]))});
+const SPECIES={
+ "Human":sp(4,2,1,3,[20,20,20,20,20,20,20,20,20,20]),
+ "Dwarf":sp(3,0,2,2,[30,20,20,30,20,10,30,20,40,10]),
+ "Halfling":sp(3,0,2,3,[10,30,10,20,20,20,30,20,30,30]),
+ "High Elf":sp(5,0,0,2,[30,30,20,20,40,30,30,30,30,20]),
+ "Wood Elf":sp(5,0,0,2,[30,30,20,20,40,30,30,30,30,20])};
+const VARIANTS={"Human (Middenheimer)":["Human","Middenheim"],"Human (Middenlander)":["Human","Middenheim"],"Human (Nordlander)":["Human","Salzenmund: City of Salt and Silver"],
+ "Norscan (Bjornling)":["Human","Sea of Claws"],"Norscan (Sarl)":["Human","Sea of Claws"],"Norscan (Skaeling)":["Human","Sea of Claws"],
+ "Norse Dwarf":["Dwarf","Sea of Claws"],"Wood Elf (Eonir)":["Wood Elf","Archives of the Empire, Volume I"],"Sea Elf":["High Elf","High Elf Player's Guide"]};
+const SAME={"Human (Middenheimer)":"Human","Human (Middenlander)":"Human","Human (Tilean)":"Human","Wood Elf (Eonir)":"Wood Elf"};
+const HOLDS=["Karaz-a-Karak","Barak Varr","Karak Azul","Karak Hirn","Karak Izor","Karak Norn","Karak Eight Peaks","Karak Kadrin","Zhufbar","Norse","Imperial"];
+const KINGDOMS=["Caledor","Ellyrion","Avelorn","Saphery","Eataine","Tiranoc","Shadowlands","Chrace","Cothique","Yvresse"],CLANS=["Ashfield","Brambledown","Brandysnap","Hayfoot","Hollyfoot","Hayfoot-Hollyfoot","Lostpockets","Lowhaven","Rumster","Skelfsider","Thorncobble","Tumbleberry"];
+KINGDOMS.forEach(k=>VARIANTS["High Elf ("+k+")"]=["High Elf","High Elf Player's Guide"]);
+CLANS.forEach(k=>VARIANTS["Halfling ("+k+")"]=["Halfling","Archives of the Empire, Volume I"]);
+HOLDS.filter(h=>h!=="Norse").forEach(h=>VARIANTS["Dwarf ("+h+")"]=["Dwarf","Dwarf Player's Guide"]);
+VARIANTS["Dwarf (Cragforge Clan)"]=["Dwarf","Salzenmund: City of Salt and Silver"];VARIANTS["Dwarf (Grumsson Clan)"]=["Dwarf","Salzenmund: City of Salt and Silver"];
+VARIANTS["Human (Salzenmunder)"]=["Human","Salzenmund: City of Salt and Silver"];["South Banker","Eastender","Hexxerbezrik","Docklands"].forEach(k=>VARIANTS["Human (Altdorfer: "+k+")"]=["Human","Archives of the Empire, Volume III"]);VARIANTS["Dwarf (Altdorfer)"]=["Dwarf","Archives of the Empire, Volume III"];VARIANTS["Human (Tilean)"]=["Human","Up in Arms"];
+for(const [name,[from]] of Object.entries(VARIANTS))SPECIES[name]={...SPECIES[from]};
+const FAMILY=["Human","Human (Middenheimer)","Human (Middenlander)","Human (Nordlander)","Norscan (Bjornling)","Norscan (Sarl)","Norscan (Skaeling)","Human (Salzenmunder)","Human (Altdorfer: South Banker)","Human (Altdorfer: Eastender)","Human (Altdorfer: Hexxerbezrik)","Human (Altdorfer: Docklands)","Human (Tilean)","Dwarf","Dwarf (Altdorfer)",...HOLDS.filter(h=>h!=="Norse").map(h=>"Dwarf ("+h+")"),"Dwarf (Cragforge Clan)","Dwarf (Grumsson Clan)","Norse Dwarf",
+ "Halfling",...CLANS.map(k=>"Halfling ("+k+")"),"High Elf",...KINGDOMS.map(k=>"High Elf ("+k+")"),"Sea Elf","Wood Elf","Wood Elf (Eonir)","Gnome","Ogre","Skink","Chameleon Skink"];
+const spOf=n=>PACK.spInfo[n]||(SAME[n]&&PACK.spInfo[SAME[n]])||null;
+const orSplit=t=>t.split(/ or (?![^(]*\))/);
+const speciesList=()=>{const base=FAMILY.filter(n=>SPECIES[n]),extra=Object.keys(SPECIES).filter(n=>!FAMILY.includes(n)),hum=extra.filter(n=>/^Human \(/.test(n)).sort(),rest=extra.filter(n=>!hum.includes(n));
+ let at=0;base.forEach((n,i)=>{if(/^Human/.test(n))at=i+1});base.splice(at,0,...hum);return [...base,...rest]};
+const SKILLS={Art:"Dex",Athletics:"Ag",Bribery:"Fel",Charm:"Fel","Charm Animal":"WP",Climb:"S",Cool:"WP","Consume Alcohol":"T",Dodge:"Ag",Drive:"Ag",Endurance:"T",Entertain:"Fel",Gamble:"Int",Gossip:"Fel",Haggle:"Fel",Intimidate:"S",Intuition:"I",Leadership:"Fel",Melee:"WS",Navigation:"I","Outdoor Survival":"Int",Perception:"I",Ride:"Ag",Row:"S",Stealth:"Ag","Animal Care":"Int","Animal Training":"Int",Channelling:"WP",Evaluate:"Int",Heal:"Int",Language:"Int",Lore:"Int","Melee (Basic)":"WS",Perform:"Ag","Pick Lock":"Dex",Play:"Dex",Pray:"Fel",Ranged:"BS",Research:"Int",Sail:"Ag","Secret Signs":"Int","Set Trap":"Dex","Sleight of Hand":"Dex",Swim:"S",Track:"I",Trade:"Dex"};
+const CHAR_COST=[25,30,40,50,70,90,120,150,190,230,280,330,390,450,520];
+const SKILL_COST=[10,15,20,30,40,60,80,110,140,180,220,270,320,380,440];
+const DIFF=[["Very Easy",60],["Easy",40],["Average",20],["Challenging",0],["Difficult",-10],["Hard",-20],["Very Hard",-30]];
+const STEPS=["1 Species","2 Career","3 Stats","4 Skills","5 Talents","6 Gear","Play","Settings"];
+const LOCS=["Head","Left arm","Right arm","Body","Left leg","Right leg"];
+
+const blank=()=>({name:"",species:"Human",career:"",chars:Object.fromEntries(KEYS.map(k=>[k,{roll:10,free:0,bought:0}])),
+ skills:[],talents:[],weapons:[],armour:{},gear:"",xp:0,spent:0,xFate:0,xRes:0,wounds:null,fortune:null,resolve:null,usedFate:0,usedRes:0,adv:0,corr:0});
+function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
+function store(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){say("Warning. This browser is not saving. Use Download backup in Settings.")}}
+let C=load("wf2_char",blank()), CAREERS=load("wf2_careers",[]), SET=load("wf2_set",{voice:true,rate:1,scale:1.25,theme:"yellow"});
+const EMPTY={species:{},skills:{},talents:[],weapons:[],armour:[],spInfo:{},random:[]};
+let PACK=Object.assign({},EMPTY,load("wf2_pack",{}));
+Object.assign(SPECIES,PACK.species);Object.assign(SKILLS,PACK.skills);
+if(!SPECIES[C.species])C.species="Human";
+let step=0, history=[], lastText="Ready.", diff=0, lastRoll=null;
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const d=n=>1+Math.floor(Math.random()*n);
+function career(){const c=CAREERS.find(c=>c.name===C.career);if(!c)return {name:"",chars:[],skills:[],talents:[],status:""};
+ if(!c.levels)return c;const n=Math.min(C.level||0,c.levels.length-1),l=c.levels[n];
+ return {...c,status:l.status,talents:l.talents,trappings:l.trappings,skills:c.levels.slice(0,n+1).flatMap(x=>x.skills),chars:c.chars.concat((C.extraStats||[]).slice(0,n))}}
+const ranks=n=>C.talents.filter(t=>t.name.toLowerCase()===n).reduce((a,t)=>a+t.ranks,0);
+function total(k){const c=C.chars[k];let v=SPECIES[C.species].base[k]+c.roll+c.free+c.bought;
+ if(k==="S"&&ranks("very strong"))v+=5; if(k==="T"&&ranks("very resilient"))v+=5; return v}
+const bonus=k=>Math.floor(total(k)/10);
+const maxW=()=>((C.species==="Halfling"||SPECIES[C.species].small?0:bonus("S"))+2*bonus("T")+bonus("WP"))*(SPECIES[C.species].mult||1)+ranks("hardy")*bonus("T");
+const fate=()=>SPECIES[C.species].fate+C.xFate-C.usedFate;
+const res=()=>SPECIES[C.species].res+C.xRes-C.usedRes;
+const cur=(k,max)=>C[k]===null?max:Math.min(C[k],max);
+const skillChar=n=>SKILLS[n]||SKILLS[n.split(" (")[0]]||"Int";
+const skillTotal=s=>total(s.char)+s.free+(s.racial||0)+s.bought;
+
+function say(t){lastText=t;$("#last").textContent=t;
+ const on=SET.voice&&"speechSynthesis" in window;
+ $("#live").textContent="";
+ $("#last").setAttribute("aria-live",on?"off":"polite");
+ if(on){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=SET.rate;speechSynthesis.speak(u)}}
+function change(msg,fn){history.push(JSON.stringify(C));if(history.length>30)history.shift();fn();store("wf2_char",C);render();if(msg)say(typeof msg==="function"?msg():msg)}
+
+function quiet(fn){history.push(JSON.stringify(C));if(history.length>30)history.shift();fn();store("wf2_char",C)}
+const ABOUT_SKILL={Art:"Drawing, painting, writing and other art.",Athletics:"Running, jumping and moving well.",Bribery:"Paying someone to look the other way.",Charm:"Making people like you or believe you.","Charm Animal":"Calming or befriending animals.",Climb:"Getting up walls, trees and cliffs.",Cool:"Keeping your nerve under pressure or fear.","Consume Alcohol":"Holding your drink.",Dodge:"Getting out of the way of attacks and danger. Very useful for fighters.",Drive:"Handling carts and coaches.",Endurance:"Putting up with hardship, tiredness and sickness.",Entertain:"Performing for a crowd.",Gamble:"Games of chance.",Gossip:"Picking up news and rumours.",Haggle:"Getting a better price.",Intimidate:"Scaring people into doing what you want.",Intuition:"Reading people and sensing when something is off.",Leadership:"Giving orders that get followed.",Melee:"Fighting hand to hand. Each kind of weapon is its own specialisation.",Navigation:"Finding your way.","Outdoor Survival":"Finding food and shelter in the wild.",Perception:"Noticing things.",Ride:"Riding a horse or other mount.",Row:"Rowing a boat.",Stealth:"Staying hidden and quiet.","Animal Care":"Looking after animals.","Animal Training":"Teaching animals.",Channelling:"Gathering magic. For spellcasters.",Evaluate:"Judging what something is worth.",Heal:"Treating wounds and illness.",Language:"Speaking and understanding a language.",Lore:"What you know about a subject.",Perform:"Physical performance such as acrobatics or dancing.","Pick Lock":"Opening locks without a key.",Play:"Playing an instrument.",Pray:"Calling on a god. For priests.",Ranged:"Shooting or throwing weapons. Each kind is its own specialisation.",Research:"Digging facts out of books and records.",Sail:"Handling sailing boats.","Secret Signs":"Reading hidden marks used by certain groups.","Set Trap":"Setting and disarming traps.","Sleight of Hand":"Palming things and picking pockets.",Swim:"Swimming.",Track:"Following trails.",Trade:"Making things in a craft."};
+const ABOUT_STAT={WS:"Hitting and parrying in hand to hand fighting.",BS:"Hitting with bows, guns and thrown weapons.",S:"Muscle. Its first digit adds to melee damage and Wounds.",T:"Toughness. Its first digit soaks damage and adds to Wounds.",I:"Reaction speed and awareness. Decides who acts first.",Ag:"Moving nimbly, including dodging.",Dex:"Fine work with your hands.",Int:"Reasoning and learning.",WP:"Willpower. Resisting fear and pressure, and adds to Wounds.",Fel:"Getting on with people."};
+const ABOUT_SPECIES={Human:"Flexible, with the most Fate. A good first choice.",Dwarf:"Tough and strong-willed, but slow. Very good in melee.",Halfling:"Small and nimble-fingered, good at shooting, fragile up close.","High Elf":"Quick and skilled, with little Fate or Resilience.","Wood Elf":"Quick forest folk and fine archers, with little Fate or Resilience.",Skink:"Small, quick lizard folk from the jungles of Lustria. Scaly skin gives 1 armour point everywhere. Good with bows and blowpipes.","Chameleon Skink":"A rarer Skink that blends into its surroundings. Superb at hiding and shooting.",Gnome:"Small, clever and a little magical, with a knack for staying unseen. Fragile in a fight.",Ogre:"Huge, very strong and always hungry. Double Wounds. A great melee choice."};
+const variantNote=n=>SAME[n]?`${n} uses the same numbers, skills and talents as ${SAME[n]}. ${VARIANTS[n][1]} gives no separate list.`:`${n} uses the same numbers as ${VARIANTS[n][0]}. Its starting skills and talents come from ${VARIANTS[n][1]}. Upload that book to fill them in.`;
+function about(kind,key){
+ if(!key)return "Choose something first.";
+ if(kind==="species")return `${key}. ${VARIANTS[key]?variantNote(key):ABOUT_SPECIES[key]||""} Movement ${SPECIES[key].move}, Fate ${SPECIES[key].fate}, Resilience ${SPECIES[key].res}.`;
+ if(kind==="stat")return `${NAMES[key]}. ${ABOUT_STAT[key]}`;
+ if(kind==="skill")return `${key}. ${ABOUT_SKILL[key]||ABOUT_SKILL[key.split(" (")[0]]||"No description."} Uses ${NAMES[skillChar(key)]}.`;
+ if(kind==="talent"){const own=C.talents.find(t=>t.name===key);return `${key}. ${(own&&own.desc)||(findTalent(key)||{}).desc||"No description saved. Check your book."}`}
+ if(kind==="career"){const c=CAREERS.find(c=>c.name===key);if(!c)return "No career saved by that name.";
+  return `${key}. ${c.about||"No story text saved. Upload your book file again to add it."} Career stats: ${c.chars.map(k=>NAMES[k]).join(", ")}. Skills: ${c.skills.join(", ")}. Talents: ${c.talents.join(", ")}.`}
+ if(kind==="weapon"){const w=PACK.weapons.find(w=>w.name===key)||C.weapons.find(w=>w.name===key);return `${key}. Damage ${w.sb?"Strength Bonus plus ":""}${w.dmg}. ${w.skill?"Uses "+w.skill+".":""}`}
+ const a=PACK.armour.find(a=>a.name===key);return `${key}. ${a.ap} armour points on ${a.locs.join(" and ")}.`}
+const ask=(kind,key,label)=>btn("?","info",kind+"|"+key,"",`About ${label||key}`);
+const btn=(label,a,v="",cls="",aria="")=>`<button data-a="${a}" data-v="${esc(v)}" class="${cls}"${aria?` aria-label="${esc(aria)}"`:""}>${esc(label)}</button>`;
+const box=h=>`<div class="box">${h}</div>`;
+const field=(label,id,val,type="text")=>`<label for="${id}">${label}</label><input id="${id}" type="${type}" value="${esc(val)}">`;
+const options=(list,sel)=>list.map(o=>`<option${o===sel?" selected":""}>${esc(o)}</option>`).join("");
+
+const uploader=()=>`<h2>Upload rulebook file</h2><p>Adds careers, species, skills, talents and weapons. Your character is not changed.</p><label for="pack">Choose a .json file</label><input id="pack" type="file" accept=".json,application/json">`;
+const base=n=>n.toLowerCase().split(" (")[0].replace(/[\s-]/g,"");
+const findTalent=n=>PACK.talents.find(t=>t.name.toLowerCase()===n.toLowerCase())||PACK.talents.find(t=>base(t.name)===base(n));
+const str=v=>typeof v==="string"?v.trim():"";
+const nameOf=x=>str(typeof x==="string"?x:x&&x.name);
+const num=v=>Number(v)||0;
+function merge(list,item){const i=list.findIndex(x=>x.name.toLowerCase()===item.name.toLowerCase());i<0?list.push(item):list[i]=item}
+function splitList(t){const out=[];let depth=0,cur="";
+ for(const ch of t){if(ch==="(")depth++;if(ch===")")depth--;if(ch===","&&depth<1){out.push(cur);cur=""}else cur+=ch}
+ return out.concat(cur).map(x=>x.replace(/\s+/g," ").replace(/([-\/]) /g,"$1").trim()).filter(Boolean)}
+const HEAD=/^(.+?)\s*[—–]\s*(Brass|Silver|Gold)\s*(\d)$/;
+const joinLabels=a=>{const o=[];for(let n=0;n<a.length;n++){const i=a[n],nx=a[n+1];
+ if(/^(Skills|Talents|Trappings)$/.test(i.t)&&nx&&nx.t[0]===":"&&Math.abs(nx.y-i.y)<3){o.push({...i,t:i.t+nx.t});n++}else o.push(i)}return o};
+const itemsOf=pg=>(pg.textItems||[]).filter(i=>String(i.text).trim()).map(i=>({t:String(i.text).trim(),x:+i.x,y:+i.y,f:i.fontName}));
+function readCareers(pages){
+ const found=[];
+ for(const pg of pages){
+  const items=joinLabels(itemsOf(pg)),starts=items.map((i,n)=>HEAD.test(i.t)?n:-1).filter(n=>n>=0);
+  if(!starts.length)continue;
+  const ws=items.find(i=>i.t==="WS"),edge=items[starts[0]].x+240;
+  const top=items.find(i=>/scheme/i.test(i.t));if(!top&&/replaces? the (\d)/i.test(pg.text||""))continue;const titleLine=items.find(i=>/Human|Dwarf|Elf|Halfling|Ogre|Gnome/.test(i.t)&&i.y>650);
+  const story=top&&titleLine?clean(items.filter(i=>i.y<titleLine.y-5&&i.y>top.y+15&&i.x<titleLine.x+150).map(i=>i.t).join(" ")):"";
+  const levels=starts.map((at,n)=>{const m=items[at].t.match(HEAD),got={Skills:"",Talents:"",Trappings:""};let part="",lastY=0,face="";
+   for(const i of items.slice(at+1,starts[n+1]||items.length)){if(part==="Trappings"&&lastY-i.y>18)break;lastY=i.y;const label=i.t.match(/^(Skills|Talents|Trappings):\s*(.*)$/);
+    if(label){part=label[1];got[part]+=" "+label[2]}else if(part==="Trappings"&&face&&i.f!==face)break;else if(part&&i.x<edge&&i.y>40&&!/^[‘“]/.test(i.t)){if(part==="Trappings")face=i.f;got[part]+=" "+i.t}else if(part==="Trappings")break}
+   return {title:m[1].trim(),status:`${m[2]} ${m[3]}`,skills:splitList(got.Skills.replace(/\*/g,"")),talents:splitList(got.Talents.replace(/\*/g,"")),trappings:splitList(got.Trappings)}});
+  const one=levels[0];if(!one.skills.length||!one.talents.length)continue;
+  let chars=[];
+  if(ws){const row=items.filter(i=>i.t.length===1&&i.f!==ws.f&&ws.y-i.y>5&&ws.y-i.y<30&&i.x>ws.x-8&&i.x<ws.x+220);
+   chars=[...new Set(row.map(i=>KEYS[Math.round((i.x-ws.x)/23.1)]).filter(Boolean))]}
+  found.push({name:levels[1]?`${levels[1].title}: ${one.title}`:one.title,status:one.status,chars,skills:one.skills,talents:one.talents,levels,about:story,page:pg.pageNumber})}
+ return found}
+const clean=t=>t.replace(/\s+/g," ").replace(/ ([.,;:)])/g,"$1").trim();
+function readTalents(pages){
+ const all=pages.filter(pg=>itemsOf(pg).some(i=>i.t==="Max:")).flatMap(pg=>itemsOf(pg).filter(i=>i.y>40&&i.y<715));
+ const marks=[];
+ all.forEach((m,n)=>{if(m.t!=="Max:")return;let s=n;
+  const face=n>0&&all[n-1].f;
+  while(s>0&&all[s-1].f===face&&all[s-1].y-m.y>5&&all[s-1].y-m.y<25&&Math.abs(all[s-1].x-m.x)<120)s--;
+  if(s<n)marks.push({s,n})});
+ return marks.map((k,j)=>({name:clean(all.slice(k.s,k.n).map(i=>i.t).join(" ")),
+  desc:clean(all.slice(k.n,j+1<marks.length?marks[j+1].s:k.n+60).map(i=>i.t).join(" ")).slice(0,1500)})).map(t=>({...t,name:t.name.replace(/^new talent:\s*/i,"")})).filter(t=>t.name.length<60)}
+function rowsOf(pg){const rows=[];for(const i of itemsOf(pg)){let row=rows.find(r=>Math.abs(r.y-i.y)<2.5);if(!row)rows.push(row={y:i.y,c:[]});row.c.push(i)}
+ rows.forEach(r=>r.c.sort((a,b)=>a.x-b.x));return rows.sort((a,b)=>b.y-a.y)}
+function readGearTables(pages){
+ const weapons=[],armour=[];
+ for(const pg of pages){
+  if(!itemsOf(pg).some(i=>i.t==="Price"))continue;
+  const ranged=itemsOf(pg).some(i=>/ranged weapons/i.test(i.t));
+  let table=null,group="";
+  for(const row of rowsOf(pg)){
+   const has=w=>row.c.find(c=>c.t===w||c.t.startsWith(w+"*"));
+   const price=has("Price");
+   if(price){const ap=has("APs"),skip=has("Crew")||!(ap||has("Damage"));group="";
+    table=skip?null:{price:price.x,ap:ap&&ap.x,kind:has("Range")?"Ranged":has("Reach")?"Melee":ranged?"Ranged":"Melee"};continue}
+   if(row.c.some(c=>/ammunition/i.test(c.t)&&c.t===c.t.toUpperCase())){table=null;continue}
+   if(!table)continue;
+   if(row.c.length===1&&/^[A-Z][A-Z\- ]{2,}\**$/.test(row.c[0].t)&&row.c[0].x>table.price){group=row.c[0].t.replace(/\*/g,"");continue}
+   const name=clean(row.c.filter(c=>c.x<table.price-8&&c.x>60&&c.t!=="(2H)").map(c=>c.t).join(" ")).replace(/\*/g,"");
+   if(!name||name.length>40||/\b(Bullet|Arrow|Bolt|Shot \(|Ball \(|Dart \(|^Eagle )/.test(name))continue;
+   if(table.ap){const v=row.c.find(c=>Math.abs(c.x-table.ap)<12&&/^\d$/.test(c.t)),loc=row.c.find(c=>/^(Head|Body|Arms|Legs)(, (Head|Body|Arms|Legs))*$/.test(c.t));
+    if(v&&loc)armour.push({name:group.includes("PLATE")&&name==="Breastplate"?"Plate Breastplate":name,ap:+v.t,locs:loc.t.split(", ")})}
+   else{const v=row.c.find(c=>/^(\+|SB)[SB+ ]*\d+\*?$/.test(c.t));
+    if(v){let g=group.split(/([- ])/).map(w=>w.charAt(0)+w.slice(1).toLowerCase()).join("");
+     if(g==="Two Handed")g="Two-Handed";if(g==="Entangle")g="Entangling";
+     weapons.push({name,dmg:+v.t.match(/(\d+)\*?$/)[1],sb:v.t.includes("SB"),skill:g?`${table.kind} (${g})`:""})}}}}
+ return {weapons,armour}}
+function readSpecies(pages){
+ const MAP={"Humans (Reiklander)":"Human",Dwarfs:"Dwarf",Halflings:"Halfling","High Elves":"High Elf","Wood Elves":"Wood Elf"};
+ const names="(Humans \\(Reiklander\\)|Dwarfs|Halflings|High Elves|Wood Elves)";
+ const info={},random=[];
+ for(const pg of pages){const t=String(pg.text||"");
+  const re=new RegExp(names+"\\s+Skills:\\s*(.*?)\\s+Talents:\\s*(.*?)(?=\\s+"+names+"\\s+Skills:|\\s+r andom|$)","g");
+  for(const m of t.matchAll(re))info[MAP[m[1]]]={skills:splitList(m[2]),talents:splitList(m[3])};
+  if(/r andom\s+t alent/.test(t))for(const m of t.matchAll(/(\d\d)[–-](\d\d)\s+([A-Z][A-Za-z’'!\/\- ]*?(?:\([^)]*\))?)(?=\s{2,}|\s+\d\d[–-]|\s*$)/g))
+   random.push({lo:+m[1],hi:+m[2]||100,name:m[3].trim()})}
+ return {info,random}}
+function readSpeciesTables(pages){
+ const species={},info={};
+ const LABEL={WS:"Weapon Skill",BS:"Ballistic Skill",S:"Strength",T:"Toughness",I:"Initiative",Ag:"Agility",Dex:"Dexterity",Int:"Intelligence",WP:"Willpower",Fel:"Fellowship"};
+ for(const pg of pages){const t=String(pg.text||"").replace(/\s+/g," ");
+  const column=t.match(/ATTRIBUTES TABLE Attribute ([A-Z][a-z]+) Weapon Skill/),head=column||t.match(/([A-Z]+) ATTRIBUTES TABLE/);if(!head)continue;
+  const name=head[1][0]+head[1].slice(1).toLowerCase(),table=t.slice(head.index);
+  const rolls=KEYS.map(k=>table.match(new RegExp(LABEL[k]+" 2 ?d ?10(?: ?\\+ ?(\\d+))?")));
+  const num=w=>+((table.match(new RegExp(w+" (\\d+)"))||[])[1]);
+  if(rolls.some(m=>!m)||isNaN(num("Movement")))continue;
+  species[name]={move:num("Movement"),fate:num("Fate")||0,res:num("Resilience")||0,extra:num("Extra Points")||0,
+   base:Object.fromEntries(KEYS.map((k,i)=>[k,+(rolls[i][1]||0)])),small:/Wounds \( ?2 ?× ?TB ?\) ?\+ ?WPB/.test(table),mult:/Wounds \(SB[^A-Za-z]*TB[^A-Za-z]*WPB\) ?× ?2/.test(table)?2:1};
+  const list=t.match(new RegExp("(?:Species|"+name+") Skills and Talents Skills: (.*?) Talents: (.*?)(?= Note:| NEW | [A-Z]{4,}|$)"));
+  if(list)info[name]={skills:splitList(list[1]),talents:splitList(list[2])}}
+ for(const pg of pages){const t=String(pg.text||"").replace(/\s+/g," ").replace(/- (?=[a-z])/g,"-");
+  const head=t.match(/([A-Z]+) CHARACTERISTICS ((?:[A-Z][a-z]+ ){1,4})Weapon Skill 2d10/);if(!head)continue;
+  const word=head[1][0]+head[1].slice(1).toLowerCase(),names=head[2].match(new RegExp("(?:(?!"+word+")[A-Z][a-z]+ )?"+word,"g"));if(!names)continue;
+  const table=t.slice(head.index),row=(label,cell)=>{const m=table.match(new RegExp(label+names.map(()=>" "+cell).join("")));return m&&m.slice(1)};
+  const rolls=KEYS.map(k=>row(LABEL[k],"2d10\\+(\\d+)")),fate=row("Fate","(\\d+)"),res=row("Resilience","(\\d+)"),extra=row("Extra Points","(\\d+)"),move=row("Movement","(\\d+)");
+  if(rolls.some(x=>!x)||!move)continue;
+  names.forEach((name,n)=>{
+   species[name]={move:+move[n],fate:+(fate||[])[n]||0,res:+(res||[])[n]||0,extra:+(extra||[])[n]||0,base:Object.fromEntries(KEYS.map((k,i)=>[k,+rolls[i][n]])),
+    small:/Wounds \(2 × TB\)\+WPB/.test(table),scales:/Armour 1 \(Scaly Skin\)/.test(table)?1:0};
+   const from=table.indexOf(name+" Skills: ");if(from<0)return;
+   const m=table.slice(from+name.length).match(/^ Skills: (.*?) Talents: (.*?) Creature Traits: (.*?)(?= [A-Z][a-z]+ [A-Z][a-z]+ Skills:| Generate | [A-Z]{4,}|$)/);
+   if(m)info[name]={skills:splitList(m[1]),talents:splitList(m[2]),traits:splitList(m[3]),
+    note:"Choose 2 skills at plus 5 and 2 at plus 3, and 2 talents. You have all the creature traits. Careers are limited for this species, and you may not change career, so check your book."}})}
+ return {species,info}}
+function readVariants(pages){
+ const info={},fix=t=>String(t||"").replace(/\s+/g," ").replace(/- (?=[a-z])/g,"-").replace(/\/ /g,"/").replace(/\( /g,"(").replace(/ \)/g,")").replace(/ ,/g,","),
+  tal=x=>splitList(x.replace(/[,\s]+$/,""));
+ const KS=KINGDOMS.map(k=>k==="Shadowlands"?"The Shadowlands":k);
+  pages.forEach((pg,i)=>{const t0=fix(pg.text);
+  for(const m of t0.matchAll(/Humans? \(Altdorfer [—–-] (South Banker|Eastender|Hexxerbezrik|Docklands)\)\s+Skills:\s*(.*?)\s+Talents:\s*(.*?)(?=\s+[a-z]\s|\s+Humans? \(|\s+Dwarfs? \(|$)/g))
+   info["Human (Altdorfer: "+m[1]+")"]={skills:splitList(m[2]),talents:tal(m[3])};
+  {const m=t0.match(/Dwarfs \(Altdorfer\)\s+Skills:\s*(.*?)\s+Talents:\s*(.*?)(?=\s+[a-z]\s|\s+Humans? \(|$)/);if(m)info["Dwarf (Altdorfer)"]={skills:splitList(m[1]),talents:tal(m[2])}}
+  for(const m of t0.matchAll(/Humans \((Nordlander|Salzenmunder)\)\s+Skills:\s*(.*?)\s+Talents:\s*(.*?)(?=\s+Humans? \(|\s+DWARFS|\s+ELVES|$)/g))
+   info["Human ("+m[1]+")"]={skills:splitList(m[2]),talents:tal(m[3])};
+  for(const m of t0.matchAll(/Dwarfs \((Cragforge|Grumsson) Clan\)\s+Skills:\s*(.*?)\s+Talents:\s*(.*?)(?=\s+Dwarfs \(|\s+ELVES|$)/g))
+   info["Dwarf ("+m[1]+" Clan)"]={skills:splitList(m[2]),talents:tal(m[3])};
+  if(/DWARF ORIGINS/.test(t0)){const t=[0,1,2].map(n=>fix((pages[i+n]||{}).text)).join(" ").replace(/\*/g,"");
+   const blocks=[...t.matchAll(/Skills\s*:\s*(.*?)\s+Talents\s*:\s*(.*?)(?=\s+d W arf|\s+D wa R fs|\s+LONGBEARDS|\s+III\s|$)/g)];
+   if(blocks.length===HOLDS.length)blocks.forEach((m,n)=>{if(HOLDS[n]!=="Norse")info["Dwarf ("+HOLDS[n]+")"]={skills:splitList(m[1]),talents:tal(m[2])}})}
+  if(/HIGH ELVES FROM THE INNER KINGDOMS/i.test(t0)){
+   const t=t0+" "+fix((pages[i+1]||{}).text),end="(?=\\s+(?:"+KS.join("|")+")\\s|\\s+III\\s|\\s+HIGH ELVES FROM|$)";
+   const blocks=[...t.matchAll(new RegExp("Skills:\\s*(.*?)\\s+Talents:\\s*(.*?)"+end,"g"))];
+   if(blocks.length===KS.length)blocks.forEach((m,n)=>info["High Elf ("+KINGDOMS[n]+")"]={skills:splitList(m[1]),talents:tal(m[2])})}
+  if(/Uncouth Uranai/.test(t0)&&/can follow any Career open to a High Elf/.test(t0)){
+   const m=t0.match(/Skills:\s*(.*?)\s+Talents:\s*(.*?)(?=\s+n ames|\s+Names|$)/);
+   if(m)info["Sea Elf"]={skills:splitList(m[1]),talents:tal(m[2]),note:"A Sea Elf can follow any High Elf career."}}
+  for(const m of t0.matchAll(/Humans? \((Bjornling|Sarl|Skaeling) Norse\)\s+Skills:\s*(.*?)\s+Talents:\s*(.*?)(?=\s+Humans? \(|\s+A Skaeling|\s+NEW CREATURE|$)/g))
+   info["Norscan ("+m[1]+")"]={skills:splitList(m[2]),talents:tal(m[3])};
+  if(/NORSE DWARF CHARACTERS/i.test(t0)){const m=t0.match(/Skills:\s*(.*?)\s+Talents:\s*(.*?)$/);if(m)info["Norse Dwarf"]={skills:splitList(m[1]),talents:tal(m[2].slice(0,400))}}
+  const head=t0.match(/Clan\s+Additional Skills\s+Additional Talent\s/);
+  if(head){const body=t0.slice(head.index+head[0].length),names="(?:Hayfoot-Hollyfoot|"+CLANS.join("|")+")";
+   const base=t0.match(/Halfling Species Skills:\s*(.*?)\s+Halfling Species Talents:\s*(.*?)$/);
+   const names2=Object.keys(SKILLS).sort((x,y)=>y.length-x.length);
+   for(const m of body.matchAll(new RegExp("("+names+")\\s+(.*?)(?=\\s+"+names+"\\s|\\s+When generating|$)","g"))){
+    const parts=m[2].split(/,\s*(?![^(]*\))/);if(parts.length<4)continue;
+    const last=parts[3],hit=names2.find(n=>last.startsWith(n));if(!hit)continue;
+    const spec=(last.slice(hit.length).match(/^\s*\([^)]*\)/)||[""])[0],skill4=last.slice(0,hit.length+spec.length),talent=last.slice(skill4.length).trim();
+    if(!talent)continue;
+    const skills=[...parts.slice(0,3),skill4];
+    info["Halfling ("+m[1]+")"]=base?{skills:splitList(base[1]).flatMap(x=>/Clan Skills/.test(x)?skills:[x]),talents:splitList(base[2]).flatMap(x=>/Clan Talent/.test(x)?[talent]:[x]),note:"Clan skills and the clan talent are already included."}:{skills,talents:[talent]}}}});
+ return info}
+let pending=null;
+function offerBook(p){
+ const careers=readCareers(p.pages),talents=readTalents(p.pages),{weapons:w0,armour:a0}=readGearTables(p.pages),{info,random}=readSpecies(p.pages),extra=readSpeciesTables(p.pages);
+ Object.assign(info,extra.info,readVariants(p.pages));
+ const okName=n=>/^[A-Za-z][A-Za-z’' -]*(?: \([A-Za-z’' -]+\))?$/.test(n)&&!/\b(GC|SS|BP)\b/.test(n),SIEGE=/Ballista|Cannon|Swivel|Mortar|Catapult|Trebuchet|Torpedo|Shot and Powder/i,caps=n=>n.split(" ").every(w=>/^[A-Z(]/.test(w)||/^(of|the|and)$/.test(w));
+ const weapons=w0.filter(w=>okName(w.name)&&caps(w.name)&&!SIEGE.test(w.name)),armour=a0.filter(a=>okName(a.name));
+ const counts={"new species":Object.keys(extra.species).length,careers:careers.length,talents:talents.length,weapons:weapons.length,"armour pieces":armour.length,"species lists":Object.keys(info).length,"random talents":random.length};
+ const found=Object.entries(counts).filter(e=>e[1]).map(e=>`${e[1]} ${e[0]}`);
+ if(!found.length)return say("I could not find anything for character creation in that file.");
+ pending={species:extra.species,careers,talents,weapons,armour,info,random,summary:found.join(", ")};step=1;render();scrollTo(0,0);
+ say(`Found ${pending.summary}. Nothing is saved yet. Check, then press Save all.`)}
+const fold=(title,lines)=>lines.length?`<details><summary>${title} (${lines.length})</summary>${lines.map(l=>`<p>${esc(l)}</p>`).join("")}</details>`:"";
+const review=()=>pending?box(`<h2>Found in your book</h2><p>${esc(pending.summary)}</p>${btn("Save all","keep","","go")}${btn("Cancel","drop")}
+ ${fold("New species",Object.entries(pending.species).map(([k,v])=>`${k}. ${KEYS.map(x=>NAMES[x]+" 2d10 plus "+v.base[x]).join(", ")}. Movement ${v.move}, Fate ${v.fate}, Resilience ${v.res}, extra points ${v.extra}.`))}
+ ${fold("Careers",pending.careers.map(c=>`${c.name}, page ${c.page}. Stats: ${c.chars.join(", ")}. Skills: ${c.skills.join(", ")}. Talents: ${c.talents.join(", ")}`))}
+ ${fold("Talents",pending.talents.map(t=>`${t.name}. ${t.desc}`))}
+ ${fold("Weapons",pending.weapons.map(w=>`${w.name}: ${w.sb?"Strength Bonus plus ":""}${w.dmg}. ${w.skill}`))}
+ ${fold("Armour",pending.armour.map(a=>`${a.name}: ${a.ap} on ${a.locs.join(", ")}`))}
+ ${fold("Species",Object.entries(pending.info).map(([k,v])=>`${k}. Skills: ${v.skills.join(", ")}. Talents: ${v.talents.join(", ")}`))}
+ ${fold("Random talents",pending.random.map(t=>`${t.lo} to ${t.hi}: ${t.name}`))}`):"";
+
+function importSpecies(list){
+ let n=0,skipped=0;
+ for(const x of list){const b=x.baseStats||{},nm=nameOf(x);
+  if(!nm||nm==="__proto__"||!Array.isArray(x.skills)||!Array.isArray(x.talents)||!KEYS.every(k=>num(b[k])>0)){skipped++;continue}
+  const v={move:num(x.movement)||4,fate:num(x.fate),res:num(x.resilience),extra:num(x.extraPoints),base:Object.fromEntries(KEYS.map(k=>[k,num(b[k])]))};
+  SPECIES[nm]=PACK.species[nm]=v;
+  PACK.spInfo[nm]={skills:x.skills.map(String),talents:x.talents.map(t=>String(t).replace(/ OR /g," or "))};n++}
+ if(!n)throw 0;
+ store("wf2_pack",PACK);render();
+ say(`Added ${n} species.`+(skipped?` Skipped ${skipped} incomplete entries.`:"")+" Find them in the species drop-down.")}
+function importPack(p){
+ const n={careers:0,species:0,skills:0,talents:0,weapons:0},arr=k=>Array.isArray(p[k])?p[k].filter(x=>nameOf(x)&&nameOf(x)!=="__proto__"):[];
+ let skipped=0;
+ const skill=x=>{if(x&&KEYS.includes(x.char)){SKILLS[nameOf(x)]=PACK.skills[nameOf(x)]=x.char;return true}return false};
+ const talent=x=>{if(str(x&&x.desc))merge(PACK.talents,{name:nameOf(x),desc:str(x.desc)})};
+ arr("species").forEach(x=>{const b=x.bases||{};if(!KEYS.every(k=>num(b[k])>0))return skipped++;
+  const v={move:num(x.movement)||4,fate:num(x.fate),res:num(x.resilience),extra:num(x.extraPoints),base:Object.fromEntries(KEYS.map(k=>[k,num(b[k])]))};
+  SPECIES[nameOf(x)]=PACK.species[nameOf(x)]=v;n.species++});
+ arr("skills").forEach(x=>skill(x)?n.skills++:skipped++);
+ arr("talents").forEach(x=>{merge(PACK.talents,{name:nameOf(x),desc:str(x.desc)});n.talents++});
+ arr("weapons").forEach(x=>{merge(PACK.weapons,{name:nameOf(x),dmg:num(x.damage),sb:!!x.addStrengthBonus});n.weapons++});
+ arr("careers").forEach(x=>{const sk=Array.isArray(x.skills)?x.skills:[],tl=Array.isArray(x.talents)?x.talents:[];sk.forEach(skill);tl.forEach(talent);
+  merge(CAREERS,{name:nameOf(x),status:str(x.status),chars:(Array.isArray(x.characteristics)?x.characteristics:[]).filter(k=>KEYS.includes(k)),skills:sk.map(nameOf).filter(Boolean),talents:tl.map(nameOf).filter(Boolean)});n.careers++});
+ const found=Object.entries(n).filter(e=>e[1]).map(e=>`${e[1]} ${e[0]}`);
+ if(!found.length)throw 0;
+ store("wf2_pack",PACK);store("wf2_careers",CAREERS);render();
+ say("Added "+found.join(", ")+"."+(skipped?` Skipped ${skipped} incomplete entries.`:""))}
+
+const VIEWS=[
+()=>`<h2>Name and species</h2>${field("Character name","name",C.name)}
+ <label for="spec_pick">Species</label><select id="spec_pick">${options(speciesList(),C.species)}</select>${btn("? About this species","info","species|@spec_pick")}${VARIANTS[C.species]&&!spOf(C.species)?box(esc(variantNote(C.species))):""}
+ ${box(`Movement ${SPECIES[C.species].move}. Fate ${fate()}. Resilience ${res()}.<br>Extra points left: ${SPECIES[C.species].extra-C.xFate-C.xRes}<br>${btn("Add to Fate","extra","xFate")}${btn("Add to Resilience","extra","xRes")}${btn("Reset extra points","extraReset")}`)}${(spOf(C.species)||{}).traits?box(`<b>Creature traits:</b> ${esc(spOf(C.species).traits.join(", "))}<br>${esc(spOf(C.species).note)}<br>${btn("Read this","readTraits")}`):""}${uploader()}`,
+()=>{const c=career();return `${review()}<h2>Career</h2>
+ ${CAREERS.length?`<label for="pick">Choose your career</label><select id="pick"><option value="">Choose</option>${options(CAREERS.map(x=>x.name).sort(),C.career)}</select>${btn("? About this career","info","career|@pick")}`:"<p>No careers yet. Upload your book file or type one in below.</p>"}
+ ${c.name?box(`<b>${esc(c.name)}</b> ${esc(c.status)}<br>Stats: ${esc(c.chars.join(", "))}<br>Skills: ${esc(c.skills.join(", "))}<br>Talents: ${esc(c.talents.join(", "))}`):""}
+ ${((CAREERS.find(x=>x.name===C.career)||{}).levels||[]).length>1?`<label for="level">Career level</label><select id="level">${CAREERS.find(x=>x.name===C.career).levels.map((l,i)=>`<option value="${i}"${i===(C.level||0)?" selected":""}>${i+1}: ${esc(l.title)}</option>`).join("")}</select>
+ ${Array.from({length:C.level||0},(_,i)=>`<label for="x_${i}">Extra career stat gained at level ${i+2} (check your book)</label><select id="x_${i}"><option value="">Choose</option>${KEYS.map(k=>`<option value="${k}"${(C.extraStats||[])[i]===k?" selected":""}>${NAMES[k]}</option>`).join("")}</select>`).join("")}`:""}
+ <h2>Add or replace a career</h2>${field("Career name","cn","")}${field("Status, such as Brass 3","cs","")}
+ ${[1,2,3].map(i=>`<label for="cc${i}">Career stat ${i}</label><select id="cc${i}">${options(KEYS,KEYS[i-1])}</select>`).join("")}
+ ${field("Career skills, separated by commas","ck","")}${field("Career talents, separated by commas","ct","")}${btn("Save career","saveCareer","","go")}${uploader()}`},
+()=>`<h2>Characteristics</h2><p>Free advances: ${5-KEYS.reduce((a,k)=>a+C.chars[k].free,0)} of 5 left, career stats only.</p>${btn("Roll 2d10 for all","rollAll","","go")}
+ ${KEYS.map(k=>{const c=C.chars[k],inC=career().chars.includes(k);return box(`<div>${NAMES[k]}${inC?" (career)":""}</div><div class="big">${total(k)}</div>${ask("stat",k,NAMES[k])}
+ <label for="r_${k}">2d10 roll for ${NAMES[k]}</label><input id="r_${k}" type="number" value="${c.roll}">
+ ${inC?btn("Free +1","freeChar",k,"",`Free plus 1 ${NAMES[k]}`)+btn("Free -1","unfreeChar",k,"",`Remove free 1 ${NAMES[k]}`):""}
+ ${btn(`Buy +1 (${charCost(k)} XP)`,"buyChar",k,"",`Buy 1 ${NAMES[k]} for ${charCost(k)} XP`)}`)}).join("")}`,
+()=>`<h2>Skills</h2><p>Career free advances used: ${C.skills.filter(s=>career().skills.includes(s.name)).reduce((a,s)=>a+s.free,0)} of 40, up to 10 per skill. For species skills, add three at +5 and three at +3.</p>
+ ${spOf(C.species)?box("Species skills: "+esc(spOf(C.species).skills.join(", "))):""}
+ <label for="sk">Add a skill</label><select id="sk">${options([...new Set([...career().skills,...((spOf(C.species)||{}).skills||[]),...Object.keys(SKILLS).sort()])])}</select>
+ ${btn("? About this skill","info","skill|@sk")}${field("Specialisation, if any, such as Bow","spec","")}${btn("Add skill","addSkill","","go")}
+ ${C.skills.map((s,i)=>box(`<div>${esc(s.name)} (${NAMES[s.char]})</div><div class="big">${skillTotal(s)}</div>${ask("skill",s.name)}Career free ${s.free}, species ${s.racial||0}, bought ${s.bought}<br>
+ ${btn("Career +5","freeSkill",i+",5","",`Career free plus 5 ${s.name}`)}${btn("Career +1","freeSkill",i+",1","",`Career free plus 1 ${s.name}`)}${btn("Species +5","racial",i+",5","",`Species plus 5 ${s.name}`)}${btn("Species +3","racial",i+",3","",`Species plus 3 ${s.name}`)}${btn("Clear free","clearFree",i,"",`Clear free advances ${s.name}`)}
+ ${btn(`Buy +1 (${skillCost(s)} XP)`,"buySkill",i,"",`Buy 1 ${s.name} for ${skillCost(s)} XP`)}${btn("Remove","delSkill",i,"",`Remove ${s.name}`)}`)).join("")}`,
+()=>`<h2>Talents</h2><p>A new character takes one career talent free, plus species talents.</p>
+ ${spOf(C.species)?box("<b>Species talents</b><br>"+spOf(C.species).talents.map(t=>/Random/.test(t)?esc(t)+"<br>":orSplit(t).map(x=>btn("Species: "+x,"freeTalent",x)+ask("talent",x)).join(" or ")+"<br>").join("")):""}
+ ${PACK.random.length?btn("Roll a random talent","random","","go"):""}
+ ${career().talents.map(t=>btn("Free: "+t,"freeTalent",t)+ask("talent",t)+btn(`Buy: ${t} (${100*(ranks(t.toLowerCase())+1)} XP)`,"buyTalent",t)).join("")}
+ ${PACK.talents.length?`<label for="pt">Talent from your files</label><select id="pt">${options(PACK.talents.map(t=>t.name))}</select>${btn("? About this talent","info","talent|@pt")}${btn("Add free","packTalent","free","","Add chosen talent free")}${btn("Add and pay XP","packTalent","buy","","Add chosen talent and pay XP")}`:""}
+ ${field("Other talent name","tn","")}${field("What it does","td","")}${btn("Add free","otherTalent","free")}${btn("Add and pay XP","otherTalent","buy")}
+ ${C.talents.map((t,i)=>box(`<b>${esc(t.name)}</b> x${t.ranks}<br>${esc(t.desc||(findTalent(t.name)||{}).desc||"")}<br>${btn("Read","readTalent",i,"",`Read ${t.name}`)}${btn("Remove","delTalent",i,"",`Remove ${t.name}`)}`)).join("")}`,
+()=>`<h2>Weapons</h2>${PACK.weapons.length?`<label for="pw">Weapon from your files</label><select id="pw">${options(PACK.weapons.map(w=>w.name))}</select>${btn("? About this weapon","info","weapon|@pw")}`:""}${PACK.weapons.length?btn("Fill in chosen weapon","packWeapon"):""}${field("Weapon name","wn","")}<label for="ws">Skill used</label><select id="ws">${options(C.skills.filter(s=>["WS","BS"].includes(s.char)).map(s=>s.name).concat("Plain Weapon Skill","Plain Ballistic Skill"))}</select>
+ ${field("Damage number, without Strength Bonus","wd",4,"number")}<label for="wsb">Add Strength Bonus?</label><select id="wsb">${options(["Yes","No"])}</select>${btn("Add weapon","addWeapon","","go")}
+ ${C.weapons.map((w,i)=>box(`${esc(w.name)}: damage ${w.dmg+(w.sb?bonus("S"):0)}<br>${btn("Remove","delWeapon",i,"",`Remove ${w.name}`)}`)).join("")}
+ <h2>Armour</h2>${PACK.armour.length?`<label for="pa">Armour from your book</label><select id="pa">${options(PACK.armour.map(a=>a.name))}</select>${btn("? About this armour","info","armour|@pa")}${btn("Wear it","wear","","go")}`:""}${btn("Clear armour points","bare")}
+ <h2>Armour points</h2>${SPECIES[C.species].scales?box("Your scaly skin adds 1 more to every location below. Do not type it in."):""}${LOCS.map((l,i)=>field(l,"ap_"+i,C.armour[l]||0,"number")).join("")}
+ <h2>Trappings, money, notes</h2>${btn("Add my career trappings","kit")}<label for="gear">Notes</label><textarea id="gear" rows="5">${esc(C.gear)}</textarea>${btn("Read gear","readGear")}`,
+()=>{const t=(label,val,k)=>box(`<div>${label}</div><div class="big">${val}</div>${btn("−1","track",k+",-1","",`${label} minus 1`)}${btn("+1","track",k+",1","",`${label} plus 1`)}`);
+ return `<h2>${esc(C.name||"Your character")}</h2>${btn("Read my status","status","","go")}
+ ${t("Wounds",cur("wounds",maxW())+" / "+maxW(),"wounds")}${t("Advantage",C.adv,"adv")}${t("Fortune",cur("fortune",fate())+" / "+fate(),"fortune")}${t("Resolve",cur("resolve",res())+" / "+res(),"resolve")}${t("Corruption",C.corr,"corr")}
+ ${box(`${btn("Spend Fate permanently","burn","usedFate")}${btn("Spend Resilience permanently","burn","usedRes")}`)}
+ <h2>Roll</h2><label for="diff">Difficulty</label><select id="diff">${DIFF.map(([n,m],i)=>`<option value="${m}"${m===diff?" selected":""}>${n} ${m>=0?"+":""}${m}</option>`).join("")}</select>
+ <p>Advantage adds +${C.adv*10} to weapon and opposed rolls. ${btn("Use Advantage: "+(useAdv?"On":"Off"),"useAdv","",useAdv?"on":"")}</p>
+ ${btn("Fortune: reroll last failed test","reroll")}
+ <h2>Weapons</h2>${C.weapons.map((w,i)=>btn("Attack: "+w.name,"attack",i,"go")).join("")||"<p>Add weapons in step 6.</p>"}
+ <h2>Skills</h2>${C.skills.map((s,i)=>btn(`${s.name} ${skillTotal(s)}`,"rollSkill",i)).join("")}
+ <h2>Characteristics</h2>${KEYS.map(k=>btn(`${NAMES[k]} ${total(k)}`,"rollChar",k)).join("")}`},
+()=>`<h2>Display and voice</h2>${btn("Bigger text","scale",.25)}${btn("Smaller text","scale",-.25)}<br>
+ ${["yellow","white","light"].map(x=>btn({yellow:"Yellow on black",white:"White on black",light:"Dark on white"}[x],"theme",x,SET.theme===x?"on":"")).join("")}<br>
+ ${btn("Voice: "+(SET.voice?"On":"Off"),"voice")}${btn("Faster speech","rate",.2)}${btn("Slower speech","rate",-.2)}<p>Using TalkBack? Turn Voice off so nothing is read twice.</p>
+ <h2>Experience</h2><div class="box" id="xpbox">Earned ${C.xp}, spent ${C.spent}, left ${C.xp-C.spent}</div>${field("Total XP earned","xp",C.xp,"number")}
+ ${uploader()}
+ <h2>Backup and share</h2>${btn("Download backup","backup")}<label for="file">Restore a backup file</label><input id="file" type="file" accept=".json">
+ ${btn("Copy sheet as text","copy")}<textarea id="out" rows="6" aria-label="Sheet as text" readonly></textarea>${btn("Start a new character","reset")}`];
+
+let useAdv=true;
+const charCost=k=>CHAR_COST[Math.min(14,Math.floor(Math.max(0,C.chars[k].free+C.chars[k].bought)/5))]*(career().chars.includes(k)?1:2);
+const skillCost=s=>SKILL_COST[Math.min(14,Math.floor((s.free+(s.racial||0)+s.bought)/5))]*(career().skills.includes(s.name)?1:2);
+
+function render(){
+ document.documentElement.style.setProperty("--scale",SET.scale);document.documentElement.dataset.theme=SET.theme;
+ $("#nav").innerHTML=STEPS.map((s,i)=>btn(s,"step",i,i===step?"on":"")).join("");
+ $("#main").innerHTML=VIEWS[step]()+(step<6?btn("Next step","step",step+1,"go"):"");
+}
+function buy(cost,label,fn){
+ if(C.xp-C.spent<cost)return say(`Not enough XP. ${label} costs ${cost}, you have ${C.xp-C.spent}. Set XP earned in Settings.`);
+ change(()=>`Bought ${label} for ${cost}. ${C.xp-C.spent} XP left.`,()=>{C.spent+=cost;fn()})}
+function addTalent(name,desc){desc=desc||(findTalent(name)||{}).desc||"";const t=C.talents.find(t=>t.name.toLowerCase()===name.toLowerCase());if(t)t.ranks++;else C.talents.push({name,desc,ranks:1})}
+
+function test(label,base,opts={}){
+ const mod=diff+(opts.combat&&useAdv?C.adv*10:0), target=base+mod, roll=d(100);
+ const pass=roll<=5||(roll<96&&roll<=target);
+ let sl=Math.floor(target/10)-Math.floor(roll/10);
+ if(pass&&roll<=5&&roll>target)sl=1; if(!pass&&roll>=96&&roll<=target)sl=-1;
+ const dbl=roll===100||roll%11===0;
+ let t=`${label}. ${pass?"Success":"Failure"}. Rolled ${roll===100?"double zero":roll} against ${target}. ${sl>0?"plus "+sl:sl<0?"minus "+(-sl):pass?"plus 0":"minus 0"} success levels.`;
+ if(dbl&&opts.combat)t+=pass?" Critical!":" Fumble!"; else if(dbl)t+=" Doubles.";
+ if(opts.weapon&&pass){const r=roll===100?100:(roll%10)*10+Math.floor(roll/10);
+  const loc=r<=9?0:r<=24?1:r<=44?2:r<=79?3:r<=89?4:5; const w=opts.weapon;
+  t+=` Hits ${LOCS[loc]}. Damage ${w.dmg+(w.sb?bonus("S"):0)+Math.max(0,sl)}, before the target's soak. In an opposed test, use the difference in success levels.`}
+ lastRoll={label,base,opts,pass};say(t)}
+
+const val=id=>$("#"+id).value.trim();
+const list=s=>s.split(",").map(x=>x.trim()).filter(Boolean);
+function sheet(){return [`${C.name||"Unnamed"}, ${C.species} ${C.career}`,
+ KEYS.map(k=>`${NAMES[k]} ${total(k)}`).join(", "),`Wounds ${cur("wounds",maxW())}/${maxW()}, Fate ${fate()}, Resilience ${res()}, Move ${SPECIES[C.species].move}`,
+ "Skills: "+C.skills.map(s=>`${s.name} ${skillTotal(s)}`).join(", "),"Talents: "+C.talents.map(t=>`${t.name} x${t.ranks}`).join(", "),
+ "Weapons: "+C.weapons.map(w=>`${w.name} ${w.dmg+(w.sb?bonus("S"):0)}`).join(", "),"Armour: "+LOCS.map(l=>`${l} ${(C.armour[l]||0)+(SPECIES[C.species].scales||0)}`).join(", "),"Gear: "+C.gear].join("\n")}
+
+ const A={
+ info:(v,b)=>{const at=v.indexOf("|"),kind=v.slice(0,at);let key=v.slice(at+1);if(key[0]==="@")key=val(key.slice(1));
+  const open=b.nextElementSibling;if(open&&open.classList.contains("info")){const same=open.dataset.k===key;open.remove();if(same)return window.speechSynthesis&&speechSynthesis.cancel()}
+  const text=about(kind,key),div=document.createElement("div");div.className="box info";div.dataset.k=key;div.textContent=text;b.after(div);say(text);$("#last").textContent="Info is shown under the question mark."},
+ step:v=>{step=+v;render();scrollTo(0,0);say(STEPS[step].replace(/^\d /,""))},
+ repeat:()=>say(lastText), stop:()=>window.speechSynthesis&&speechSynthesis.cancel(),
+ undo:()=>{if(!history.length)return say("Nothing to undo.");C=JSON.parse(history.pop());store("wf2_char",C);render();say("Undone.")},
+ species:v=>change(v+" selected.",()=>{C.species=v;C.xFate=C.xRes=0}),
+ extra:v=>SPECIES[C.species].extra-C.xFate-C.xRes>0?change(()=>`Fate ${fate()}, Resilience ${res()}.`,()=>C[v]++):say("No extra points left."),
+ extraReset:()=>change("Extra points reset.",()=>C.xFate=C.xRes=0),
+ career:v=>change(v+" selected.",()=>{C.career=v;C.level=0;C.extraStats=[]}),
+ saveCareer:()=>{const c={name:val("cn"),status:val("cs"),chars:[1,2,3].map(i=>val("cc"+i)),skills:list(val("ck")),talents:list(val("ct"))};
+  if(!c.name)return say("Type a career name first.");CAREERS=CAREERS.filter(x=>x.name!==c.name).concat(c);store("wf2_careers",CAREERS);change(c.name+" saved and selected.",()=>C.career=c.name)},
+ rollAll:()=>change(()=>"Rolled. "+KEYS.map(k=>`${NAMES[k]} ${total(k)}`).join(", "),()=>KEYS.forEach(k=>C.chars[k].roll=d(10)+d(10))),
+ freeChar:k=>KEYS.reduce((a,x)=>a+C.chars[x].free,0)<5?change(()=>`${NAMES[k]} ${total(k)}`,()=>C.chars[k].free++):say("All 5 free advances are used."),
+ unfreeChar:k=>C.chars[k].free>0&&change(()=>`${NAMES[k]} ${total(k)}`,()=>C.chars[k].free--),
+ buyChar:k=>buy(charCost(k),NAMES[k],()=>C.chars[k].bought++),
+ addSkill:()=>{const b=val("sk"),s=val("spec"),name=s?`${b.split(" (")[0]} (${s})`:b;
+  if(C.skills.some(x=>x.name.toLowerCase()===name.toLowerCase()))return say("You already have "+name);
+  change("Added "+name,()=>C.skills.push({name,char:skillChar(name),free:0,bought:0}))},
+ freeSkill:v=>{const [i,n]=v.split(",").map(Number);if(C.skills[i].free+n>10)return say("Career free advances are limited to 10 per skill.");change(()=>`${C.skills[i].name} ${skillTotal(C.skills[i])}`,()=>C.skills[i].free+=n)},
+ racial:v=>{const [i,n]=v.split(",").map(Number);change(()=>`${C.skills[i].name} ${skillTotal(C.skills[i])}`,()=>C.skills[i].racial=n)},
+ clearFree:i=>change(()=>`${C.skills[i].name} ${skillTotal(C.skills[i])}`,()=>{C.skills[i].free=0;C.skills[i].racial=0}),
+ buySkill:i=>buy(skillCost(C.skills[i]),C.skills[i].name,()=>C.skills[i].bought++),
+ delSkill:i=>change("Removed. Press Undo to bring it back.",()=>C.skills.splice(i,1)),
+ freeTalent:n=>change("Added "+n,()=>addTalent(n,"")),
+ buyTalent:n=>buy(100*(ranks(n.toLowerCase())+1),n,()=>addTalent(n,"")),
+ otherTalent:m=>{const n=val("tn"),x=val("td");if(!n)return say("Type a talent name first.");
+  m==="buy"?buy(100*(ranks(n.toLowerCase())+1),n,()=>addTalent(n,x)):change("Added "+n,()=>addTalent(n,x))},
+ packTalent:m=>{const n=val("pt");m==="buy"?buy(100*(ranks(n.toLowerCase())+1),n,()=>addTalent(n,"")):change("Added "+n,()=>addTalent(n,""))},
+ packWeapon:()=>{const w=PACK.weapons.find(w=>w.name===val("pw"));$("#wn").value=w.name;$("#wd").value=w.dmg;$("#wsb").value=w.sb?"Yes":"No";if(w.skill&&[...$("#ws").options].some(o=>o.value===w.skill))$("#ws").value=w.skill;say(w.name+" filled in. Check the skill, then press Add weapon.")},
+ keep:()=>{const p=pending;Object.assign(SPECIES,p.species);Object.assign(PACK.species,p.species);p.careers.forEach(c=>{const {page,...k}=c;merge(CAREERS,k)});p.talents.forEach(t=>merge(PACK.talents,t));
+  p.weapons.forEach(w=>merge(PACK.weapons,w));p.armour.forEach(a=>merge(PACK.armour,a));Object.assign(PACK.spInfo,p.info);if(p.random.length)PACK.random=p.random;
+  pending=null;store("wf2_careers",CAREERS);store("wf2_pack",PACK);render();say("Saved "+p.summary+".")},
+ wear:()=>{const a=PACK.armour.find(a=>a.name===val("pa"));const L={Head:["Head"],Body:["Body"],Arms:["Left arm","Right arm"],Legs:["Left leg","Right leg"]};
+  change(`Wearing ${a.name}.`,()=>{a.locs.forEach(g=>(L[g]||[]).forEach(l=>C.armour[l]=(C.armour[l]||0)+a.ap));C.gear+=(C.gear?"\n":"")+a.name})},
+ bare:()=>change("Armour points cleared.",()=>C.armour={}),
+ kit:()=>{const t=career().trappings;t&&t.length?change("Added career trappings to your notes.",()=>C.gear+=(C.gear?"\n":"")+t.join(", ")):say("No career trappings saved for this career.")},
+ random:()=>{const n=d(100),t=PACK.random.find(t=>n>=t.lo&&n<=t.hi);if(!t)return say(`Rolled ${n}, with no match. Check the table in your book.`);
+  if(ranks(t.name.toLowerCase()))return say(`Rolled ${n}, ${t.name}, which you already have. Roll again.`);change(`Rolled ${n}. Added ${t.name}.`,()=>addTalent(t.name,""))},
+ drop:()=>{pending=null;render();say("Nothing saved.")},
+ readTalent:i=>say(`${C.talents[i].name}. ${C.talents[i].desc||(findTalent(C.talents[i].name)||{}).desc||"No description."}`),
+ delTalent:i=>change("Removed. XP is not refunded. Press Undo if this was a mistake.",()=>C.talents.splice(i,1)),
+ addWeapon:()=>{const w={name:val("wn"),skill:val("ws"),dmg:+val("wd")||0,sb:val("wsb")==="Yes"};w.name?change("Added "+w.name,()=>C.weapons.push(w)):say("Type a weapon name first.")},
+ delWeapon:i=>change("Removed.",()=>C.weapons.splice(i,1)),
+ readTraits:()=>say(`Creature traits: ${spOf(C.species).traits.join(", ")}. ${spOf(C.species).note}`),
+ readGear:()=>say(C.gear||"No gear listed."),
+ track:v=>{const [k,n]=v.split(",");const max={wounds:maxW(),fortune:fate(),resolve:res()}[k];
+  const label={wounds:"Wounds",adv:"Advantage",fortune:"Fortune",resolve:"Resolve",corr:"Corruption"}[k];
+  change(()=>`${label} ${max===undefined?C[k]:C[k]+" of "+max}`,()=>C[k]=max===undefined?Math.max(0,C[k]+ +n):Math.max(0,Math.min(max,cur(k,max)+ +n)))},
+ burn:k=>(k==="usedFate"?fate():res())>0&&confirm("Spend this permanently?")&&change(()=>`Fate ${fate()}, Resilience ${res()}.`,()=>C[k]++),
+ status:()=>say(`Wounds ${cur("wounds",maxW())} of ${maxW()}. Advantage ${C.adv}. Fortune ${cur("fortune",fate())}. Resolve ${cur("resolve",res())}. Corruption ${C.corr}.`),
+ useAdv:()=>{useAdv=!useAdv;render();say("Use Advantage "+(useAdv?"on":"off"))},
+ rollChar:k=>test(NAMES[k],total(k)), rollSkill:i=>test(C.skills[i].name,skillTotal(C.skills[i])),
+ attack:i=>{const w=C.weapons[i],s=C.skills.find(s=>s.name===w.skill);test(w.name,s?skillTotal(s):total(w.skill.includes("Ballistic")?"BS":"WS"),{combat:true,weapon:w})},
+ reroll:()=>{if(!lastRoll||lastRoll.pass)return say("No failed test to reroll.");if(cur("fortune",fate())<1)return say("No Fortune left.");
+  const r=lastRoll;change("",()=>C.fortune=cur("fortune",fate())-1);test(r.label+" reroll",r.base,r.opts);lastRoll.pass=true},
+ scale:v=>setting("scale",Math.max(1,Math.min(2.5,SET.scale+ +v)),"Text size changed."),
+ theme:v=>setting("theme",v,"Colours changed."),
+ voice:()=>setting("voice",!SET.voice,SET.voice?"Voice off.":"Voice on."),
+ rate:v=>setting("rate",Math.max(.6,Math.min(2.2,SET.rate+ +v)),"This is the new speech speed."),
+ backup:()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({C,CAREERS,PACK})],{type:"application/json"}));a.download="wfrp4e_backup.json";a.click();say("Backup downloaded.")},
+ copy:()=>{$("#out").value=sheet();(navigator.clipboard?navigator.clipboard.writeText(sheet()):Promise.reject()).then(()=>say("Copied."),()=>{$("#out").select();say("Select and copy the text in the box.")})},
+ reset:()=>confirm("Start a new character? Your careers are kept.")&&change("New character.",()=>C=blank())
+};
+function setting(k,v,msg){SET[k]=v;store("wf2_set",SET);render();say(msg)}
+document.addEventListener("click",e=>{const b=e.target.closest("button[data-a]");if(b)A[b.dataset.a](b.dataset.v,b)});
+document.addEventListener("change",e=>{const el=e.target,id=el.id,v=el.value;
+ if(id==="name"||id==="gear")quiet(()=>C[id]=v);
+ else if(id==="xp"){quiet(()=>C.xp=Math.max(0,+v||0));$("#xpbox").textContent=`Earned ${C.xp}, spent ${C.spent}, left ${C.xp-C.spent}`;say(`${C.xp-C.spent} XP left.`)}
+ else if(id==="pick"){if(v)change(v+" selected.",()=>{C.career=v;C.level=0;C.extraStats=[]})}
+ else if(id==="level")change("Career level "+(+v+1),()=>C.level=+v);
+ else if(id.startsWith("x_"))change("",()=>{C.extraStats=C.extraStats||[];C.extraStats[+id.slice(2)]=v});
+ else if(id==="spec_pick")A.species(v);
+ else if(id==="diff")diff=+v;
+ else if(id.startsWith("r_")){const k=id.slice(2);quiet(()=>C.chars[k].roll=Math.max(2,Math.min(20,+v||2)));el.parentElement.querySelector(".big").textContent=total(k)}
+ else if(id.startsWith("ap_"))quiet(()=>C.armour[LOCS[+id.slice(3)]]=Math.max(0,+v||0));
+ else if(id==="pack"&&el.files[0])el.files[0].text().then(t=>{const p=JSON.parse(t);Array.isArray(p.pages)?offerBook(p):Array.isArray(p)?importSpecies(p):importPack(p)}).catch(()=>say("That file could not be added. It is not a rulebook file this builder understands."));
+ else if(id==="file"&&el.files[0])el.files[0].text().then(t=>{const p=JSON.parse(t);if(!p.C||!p.C.chars||!Array.isArray(p.CAREERS)||!(SPECIES[p.C.species]||p.PACK&&p.PACK.species[p.C.species]))throw 0;
+  if(p.PACK){PACK=Object.assign({},EMPTY,p.PACK);Object.assign(SPECIES,PACK.species);Object.assign(SKILLS,PACK.skills);store("wf2_pack",PACK)}
+  CAREERS=p.CAREERS;store("wf2_careers",CAREERS);change("Backup restored.",()=>C=Object.assign(blank(),p.C))}).catch(()=>say("That file is not a backup from this builder."));
+});
+render();
+</script>
+</body>
+</html>
